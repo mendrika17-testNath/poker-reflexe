@@ -32,9 +32,10 @@ input[type=range]{width:100%;height:40px;margin:0;accent-color:var(--c,var(--ink
 <style>
 header .w{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding-block:10px 8px}
 #song{flex:1 0 60%;border:0;background:none;font-size:26px;font-weight:700;line-height:1.1;padding:4px 0;border-radius:6px}
-header button{flex:1 1 auto}
+header button{flex:1 1 auto;padding:0 10px}
+header button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
 </style>
-<header><div class="w"><input id="song" aria-label="Nom de la chanson" value="Ma chanson" maxlength="60"><button id="bNew">+ Nouvelle</button><button id="bSave" disabled>Sauvegarder</button><button id="bLib">Mes sons</button></div></header>
+<header><div class="w"><input id="song" aria-label="Nom de la chanson" value="Ma chanson" maxlength="60"><button id="bNew">+ Nouvelle</button><button id="bSave" disabled>Sauvegarder</button><button id="bLyr" aria-pressed="false">Paroles</button><button id="bLib">Mes sons</button></div></header>
 
 <style>
 main{flex:1;overflow-y:auto;overscroll-behavior:contain}
@@ -64,6 +65,12 @@ main .w{padding-block:4px 24px}
 .pn .go{background:var(--rec);color:#fff}
 .fx{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:8px}
 </style>
+<style>
+#lyr{flex:1;display:flex;flex-direction:column;gap:8px;padding-bottom:12px;min-height:0}
+#lyr .row button{flex:1 1 auto;padding:0 10px}
+#lyrT{flex:1;width:100%;resize:none;border:0;border-radius:16px;background:var(--card);color:var(--ink);font:inherit;line-height:1.6;padding:16px;overscroll-behavior:contain}
+</style>
+<section id="lyr" class="w" hidden aria-label="Paroles"><div class="row"><button id="lyP">Coller</button><button id="lyC">Copier</button><button id="lyM" aria-label="Texte plus petit">A−</button><button id="lyG" aria-label="Texte plus grand">A+</button></div><textarea id="lyrT" aria-label="Paroles de la chanson" placeholder="Copie tes paroles dans Google Docs, puis appuie sur Coller."></textarea></section>
 <main><div class="w">
 <button id="bInst2" hidden style="width:100%;min-height:60px;font-size:19px;font-weight:700;background:var(--rec);color:#fff;border-radius:16px;margin-bottom:12px">Installer l'app sur mon téléphone</button>
 <div id="empty">
@@ -115,7 +122,7 @@ footer .w{padding-block:10px 12px}
 .li small{font-size:14px;font-weight:400}
 .li .bar{height:4px;background:var(--rec);width:0}
 .li .row{padding:0 14px 12px;gap:6px}
-.li .row{display:grid;grid-template-columns:repeat(3,auto) 1fr}.li .row button{background:var(--line);padding:0 8px;font-size:14.5px}
+.li .row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}.li .row button{background:var(--line);padding:0 8px;font-size:14.5px}
 dialog{border:0;border-radius:20px;background:var(--card);color:var(--ink);width:min(520px,calc(100vw - 28px));max-height:85vh;overflow:auto;padding:20px}
 dialog::backdrop{background:#150f25b0}
 dialog h2{margin:0 0 8px;font-size:22px}
@@ -144,8 +151,12 @@ dialog .big{background:var(--ink);color:var(--card)}
 
 <dialog id="dAsk" aria-labelledby="h3"><form method="dialog"><h2 id="h3"></h2><label for="askI" class="sr">Nom</label><input id="askI" maxlength="60" autocomplete="off"><div class="row"><button class="big" value="ok" id="askOk"></button><button type="button" data-x>Annuler</button></div></form></dialog>
 
+<dialog id="dLink" aria-labelledby="h4"><h2 id="h4">Lien de la chanson</h2><p>Ce lien ouvre directement cette chanson, sur ce téléphone seulement. Tu peux le coller dans ton Google Docs, à côté des paroles.</p>
+<label for="lkI" class="sr">Lien</label><input id="lkI" readonly style="width:100%;min-height:44px;border:1px solid var(--line);border-radius:12px;background:var(--bg);padding:0 12px;margin-bottom:12px">
+<div class="row"><button id="lkC" class="big">Copier le lien</button><button data-x>Fermer</button></div><p style="margin:14px 0 0">Pour la faire écouter à quelqu'un d'autre, envoie-lui plutôt le MP3.</p></dialog>
+
 <dialog id="dExp" aria-labelledby="h2"><h2 id="h2">Exporter</h2><p id="expMsg"></p>
-<div class="row"><button id="eMp3" class="big">Créer le MP3</button><button id="eWav">WAV</button><button data-x>Fermer</button></div></dialog>
+<div class="row"><button id="eMp3" class="big">Créer le MP3</button><button id="eShare" hidden>Envoyer le MP3</button><button id="eWav">WAV</button><button data-x>Fermer</button></div></dialog>
 
 <script>
 {
@@ -171,7 +182,7 @@ const toI16=f=>{const o=new Int16Array(f.length);for(let i=0;i<f.length;i++)o[i]
 const putA=a=>q('audio','readwrite',s=>s.put(toI16(a.data),a.id)).catch(storeFail);
 const delA=id=>q('audio','readwrite',s=>{s.delete(id+'#c');return s.delete(id)});
 const pack=()=>lanes.map(({clips,...l})=>({...l,clips:clips.map(c=>({id:c.id,pos:c.pos,cs:c.cs,ce:c.ce,loop:!!c.loop,a:{id:c.a.id,sr:c.a.sr,np:c.a.np||null}}))}));
-let st;const flush=()=>{clearTimeout(st);st=0;if(!lanes.length&&!song.saved)return;song.saved=true;return q('songs','readwrite',s=>s.put({id:song.id,acc:song.acc||acc,name:song.name,created:song.created,updated:Date.now(),dur:total(),lanes:pack()})).catch(storeFail)};
+let st;const flush=()=>{clearTimeout(st);st=0;if(!lanes.length&&!song.saved&&!song.lyrics)return;song.saved=true;return q('songs','readwrite',s=>s.put({id:song.id,acc:song.acc||acc,name:song.name,lyrics:song.lyrics||'',created:song.created,updated:Date.now(),dur:total(),lanes:pack()})).catch(storeFail)};
 const save=()=>{clearTimeout(st);st=setTimeout(flush,400)};
 addEventListener('pagehide',()=>{if(st)flush()});document.addEventListener('visibilitychange',()=>{if(document.hidden&&st)flush()});
 const accs=()=>{try{const a=JSON.parse(ls.get('comptes','null'));if(a?.length)return a}catch{}return[{id:'moi',name:'Moi'}]};
@@ -384,23 +395,39 @@ const ro=new ResizeObserver(drawAll);ro.observe($('tracks'));matchMedia('(prefer
 const ask=(title,val,ok)=>new Promise(k=>{const d=$('dAsk'),i=$('askI');$('h3').textContent=title;i.value=val;$('askOk').textContent=ok;d.returnValue='';d.onclose=()=>k(d.returnValue==='ok'?i.value.trim():'');d.showModal();i.select()});
 async function load(id){await flush();halt();head=0;open=sel=null;hist=[];const s=await q('songs','readonly',o=>o.get(id));if(!s)return false;const M=new Map(),F=a=>{const f=new Float32Array(a.length);for(let i=0;i<a.length;i++)f[i]=a[i]/32767;return f},L=[];
  for(const l of lanesOf(s)){const n={...LANE,...l,clips:[]};for(const c of l.clips){if(!M.has(c.a.id)){const d=await q('audio','readonly',o=>o.get(c.a.id));if(!d)continue;const x=await q('audio','readonly',o=>o.get(c.a.id+'#c'));M.set(c.a.id,mkA(c.a,F(d),x&&F(x),n.nr))}n.clips.push({...c,a:M.get(c.a.id)})}if(n.clips.length)L.push(n)}
- song={id:s.id,acc:s.acc||'moi',name:s.name,created:s.created||s.updated,saved:true};lanes=L;$('song').value=s.name;ls.set('last',id);render();return true}
-const fresh=()=>{halt();head=0;open=sel=null;hist=[];song={id:uid(),acc,name:'Nouvelle chanson',created:Date.now()};lanes=[];$('song').value=song.name;render()};
+ song={id:s.id,acc:s.acc||'moi',name:s.name,lyrics:s.lyrics||'',created:s.created||s.updated,saved:true};lanes=L;$('song').value=s.name;$('lyrT').value=song.lyrics;ls.set('last',id);render();return true}
+const fresh=()=>{halt();head=0;open=sel=null;hist=[];song={id:uid(),acc,name:'Nouvelle chanson',created:Date.now()};lanes=[];$('song').value=song.name;$('lyrT').value='';render()};
 const when=t=>{const d=new Date(t);return d.toLocaleDateString('fr-FR',{day:'numeric',month:'long',year:'numeric'})+' à '+d.toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'})};
 async function songs(){const l=$('list');let a=[];try{await flush();a=await mine()}catch{}l.textContent='';if(!a.length){l.textContent='Aucun morceau pour le moment. Appuie sur Retour, puis sur le bouton rouge.';return}
  for(const s of a){const d=document.createElement('div');d.className='li';d.dataset.id=s.id;d.innerHTML='<button><i></i><span><b></b><small></small></span></button><div class="bar"></div><div class="row"></div>';d.querySelector('b').textContent=s.name||'Sans nom';d.querySelector('small').textContent=when(s.created||s.updated)+(s.dur?', '+fmt(s.dur):'');
   d.firstChild.onclick=async()=>{if(busy)return;if(play&&song.id===s.id){halt();head=0;ui();return}busy=true;try{await audio();if(song.id!==s.id)await load(s.id);if(lanes.length)start(0,ctx.currentTime+.05,{once:true})}finally{busy=false}};
   const B=(t,f,c)=>{const b=document.createElement('button');b.textContent=t;if(c)b.className=c;b.onclick=()=>f(b);d.lastChild.append(b)};
-  B('Modifier',async()=>{halt();if(song.id!==s.id)await load(s.id);head=0;closeLib()});
+  B('Modifier',async()=>{halt();if(song.id!==s.id)await load(s.id);head=0;closeLib();lyrics(false)});
   B('Renommer',async()=>{const v=await ask('Renommer',s.name,'Renommer');if(!v)return;if(s.id===song.id){song.name=$('song').value=v;await flush()}else{const x=await q('songs','readonly',o=>o.get(s.id));await q('songs','readwrite',o=>o.put({...x,name:v}))}songs()});
-  B('MP3',async()=>{halt();if(song.id!==s.id)await load(s.id);$('expMsg').textContent=`« ${song.name} » en un seul fichier.`;$('dExp').showModal()});
+  B('Paroles',async()=>{halt();if(song.id!==s.id)await load(s.id);closeLib();lyrics(true)});
+  if(canLink)B('Lien',()=>{$('lkI').value=location.origin+location.pathname+'#chanson-'+s.id;$('lkC').textContent='Copier le lien';$('dLink').showModal()});
+  B('MP3',async()=>{halt();if(song.id!==s.id)await load(s.id);$('eShare').hidden=true;$('expMsg').textContent=`« ${song.name} » en un seul fichier.`;$('dExp').showModal()});
   B('Supprimer',async x=>{if(!x.dataset.y){x.dataset.y=1;x.textContent='Vraiment ?';setTimeout(()=>{if(x.isConnected){delete x.dataset.y;x.textContent='Supprimer'}},4000);return}if(s.id===song.id){clearTimeout(st);st=0;fresh()}await q('songs','readwrite',o=>o.delete(s.id));for(const i of audioIds(s))await delA(i);songs()},'del');l.append(d)}ui()}
 const openLib=async()=>{stop();hideToast();await songs();$('lib').hidden=false;$('lib').scrollTop=0;ui()},closeLib=()=>{halt();head=0;$('lib').hidden=true;render()};
 $('bLib').onclick=openLib;$('bBack').onclick=closeLib;
 $('bSave').onclick=async()=>{const v=await ask('Sauvegarder le morceau',song.name,'Sauvegarder');if(!v)return;song.name=$('song').value=v;warned=false;await flush();if(!warned)toast(`« ${v} » est dans « Mes sons ».`,'Voir',openLib);ls.set('last',song.id);navigator.storage?.persist?.().catch(()=>{})};
 $('bNew').onclick=async()=>{if(rec||busy)return;const old=lanes.length?song.name:'';await flush();fresh();toast(old?`« ${old} » est gardée dans « Mes sons ».`:'Choisis ton instrument et enregistre.')};
+/* ---------- paroles : restent à l'écran pendant qu'on joue ou enregistre ---------- */
+const copy=async(t,i)=>{try{await navigator.clipboard.writeText(t);return true}catch{i.focus();i.select();try{return document.execCommand('copy')}catch{return false}}};
+const lyrics=on=>{$('lyr').hidden=!on;document.querySelector('main').hidden=on;$('bLyr').setAttribute('aria-pressed',on);if(!on)drawAll()};
+let lyS=+ls.get('lyS',19);const lySize=d=>{lyS=Math.max(15,Math.min(34,lyS+d));$('lyrT').style.fontSize=lyS+'px';ls.set('lyS',lyS)};lySize(0);
+$('bLyr').onclick=()=>lyrics($('lyr').hidden);$('lyM').onclick=()=>lySize(-2);$('lyG').onclick=()=>lySize(2);
+$('lyrT').oninput=()=>{song.lyrics=$('lyrT').value;save()};
+$('lyP').onclick=async()=>{const T=$('lyrT');try{const t=(await navigator.clipboard.readText()).replace(/\r/g,'');if(!t.trim()){toast("Rien à coller : copie d'abord tes paroles dans Google Docs.");return}const old=T.value;T.value=old.trim()?old.replace(/\s+$/,'')+'\n\n'+t:t;T.oninput();toast('Paroles collées.','Annuler',()=>{T.value=old;T.oninput()})}catch{T.focus();toast('Appuie longuement dans la zone, puis choisis « Coller ».')}};
+$('lyC').onclick=async()=>toast(!$('lyrT').value.trim()?"Pas encore de paroles.":await copy($('lyrT').value,$('lyrT'))?'Paroles copiées.':'Copie impossible ici.');
+/* ---------- lien vers une chanson ---------- */
+const canLink=!window.claude?.use&&!window.Android;
+$('lkC').onclick=async()=>{$('lkC').textContent=await copy($('lkI').value,$('lkI'))?'Lien copié':'Copie-le à la main'};
+async function fromLink(){const m=location.hash.match(/^#chanson-(\w+)$/);if(!m||rec||busy)return false;history.replaceState(null,'',location.pathname);busy=true;let ok=false;try{ok=song.id===m[1]&&!!song.saved||await load(m[1])}catch{}busy=false;if(!ok){toast("Cette chanson n'est pas sur cet appareil.");return false}
+ if(song.acc&&song.acc!==acc){acc=song.acc;ls.set('compte',acc)}document.querySelectorAll('dialog[open]').forEach(d=>d.close());$('lib').hidden=true;head=0;toast(`« ${song.name} » est ouverte.`,'Écouter',()=>{if(!play)$('play').click()});return true}
+addEventListener('hashchange',fromLink);
 /* bouton retour du téléphone */
-window.goBack=()=>{const d=document.querySelector('dialog[open]');if(d){d.close();return true}if(!$('lib').hidden){closeLib();return true}if(open&&!rec){open=null;render();return true}return false};
+window.goBack=()=>{const d=document.querySelector('dialog[open]');if(d){d.close();return true}if(!$('lib').hidden){closeLib();return true}if(!$('lyr').hidden){lyrics(false);return true}if(open&&!rec){open=null;render();return true}return false};
 
 /* ---------- réglages ---------- */
 document.querySelectorAll('[data-x]').forEach(b=>b.onclick=()=>b.closest('dialog').close());
@@ -433,14 +460,14 @@ async function mp3(d,sr){await lame();const p=toI16(d),e=new lamejs.Mp3Encoder(1
 const native=async(name,bl)=>{if(!Android.begin(name,bl.type))throw 0;const b=new Uint8Array(await bl.arrayBuffer());for(let i=0;i<b.length;i+=24576)Android.write(btoa(String.fromCharCode(...b.subarray(i,i+24576))));if(!Android.end())throw 0};
 async function exp(ext){const M=$('expMsg'),B=[$('eMp3'),$('eWav')];B.forEach(b=>b.disabled=true);M.textContent='Préparation…';
  try{const d=await bounce(),bl=ext==='mp3'?await mp3(d,44100):wav(d,44100),name=(song.name.replace(/[^\p{L}\p{N} _-]/gu,'').trim()||'chanson')+'.'+ext;
-  if(window.Android)await native(name,bl);else if(hosted){if(!dl)throw 0;await dl.save({filename:name,data:bl})}else{const a=document.createElement('a');a.href=URL.createObjectURL(bl);a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),6e4)}M.textContent=window.Android?`« ${name} » est dans le dossier Téléchargements de ton téléphone.`:'Fichier prêt : '+name}
+  if(window.Android)await native(name,bl);else if(hosted){if(!dl)throw 0;await dl.save({filename:name,data:bl})}else{const a=document.createElement('a');a.href=URL.createObjectURL(bl);a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),6e4)}M.textContent=window.Android?`« ${name} » est dans le dossier Téléchargements de ton téléphone.`:'Fichier prêt : '+name;const f=ext==='mp3'&&new File([bl],name,{type:'audio/mpeg'});if(f&&navigator.canShare?.({files:[f]})){$('eShare').hidden=false;$('eShare').onclick=()=>navigator.share({files:[f],title:song.name}).catch(()=>{})}}
  catch(e){M.textContent=e?.code==='declined'?'Export annulé.':hosted&&(!dl||/unavailable/.test(e?.code))?"Le téléchargement n'est pas disponible ici. Ouvre cette page dans Chrome.":"L'export n'a pas abouti. Réessaie."}B.forEach(b=>b.disabled=false)}
 $('eMp3').onclick=()=>exp('mp3');$('eWav').onclick=()=>exp('wav');
 
 let inst;addEventListener('beforeinstallprompt',e=>{e.preventDefault();inst=e;$('bInst').hidden=$('bInst2').hidden=false});addEventListener('appinstalled',()=>{$('bInst').hidden=$('bInst2').hidden=true;toast('App installée : cherche l\'icône jaune Mes pistes.')});$('bInst').onclick=$('bInst2').onclick=()=>inst?.prompt();
 if(!hosted&&!window.Android&&'serviceWorker'in navigator&&document.querySelector('link[rel=manifest]'))navigator.serviceWorker.register('sw.js').catch(()=>{});
 render();requestAnimationFrame(frame);
-(async()=>{try{await tidy();const id=ls.get('last',null),a=await mine();if(a.length&&!lanes.length&&!rec&&!busy)await load(a.some(s=>s.id===id)?id:a[0].id)}catch{}})();
+(async()=>{try{await tidy();if(await fromLink())return;const id=ls.get('last',null),a=await mine();if(a.length&&!lanes.length&&!rec&&!busy)await load(a.some(s=>s.id===id)?id:a[0].id)}catch{}})();
 }
 </script>
 </body>
